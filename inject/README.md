@@ -58,3 +58,12 @@ python dialogs.py inject /w/translated /w/step1 /w/my_dialogs --original /w/japa
 python pj_inject.py /w/step1 /w/final /w/pack --original /w/japanese
 xdelta3 -e -s /w/japanese/track03.bin /w/final/track03.bin our-patch.xdelta
 ```
+
+## Web model viewer (`viewer/`)
+
+```sh
+python viewer/build.py /x/model /w/visor --catalog /w/catalog/texturas/model --pack /w/pack
+python -m http.server -d /w/visor   # http://localhost:8000
+```
+
+Turn characters around, switch colours, drop a PNG on a texture to try it on.
