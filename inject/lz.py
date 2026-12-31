@@ -37,8 +37,12 @@ def decompress(src, limit=1 << 23, used=None, zeros=False):
     return None
 
 
-def compress(data):
-    """Optimal-parse LZ: minimises the output size for this token format."""
+def compress(data, zeros=False):
+    """Optimal-parse LZ: minimises the output size for this token format.
+
+    zeros=True also emits offset-0 zero runs; only for discs whose own data
+    already uses them (see decompress).
+    """
     w = struct.unpack('<%dH' % (len(data) // 2), data)
     n = len(w)
     best_len, best_off = [0] * n, [0] * n
@@ -69,6 +73,11 @@ def compress(data):
         head[key] = i
     # cost in bits: literal 17, short match 17, long match (>31 words) 33
     cost, step = [0] * (n + 1), [1] * n
+    zrun, use_zero = [0] * (n + 1), bytearray(n)
+    if zeros:
+        for i in range(n - 1, -1, -1):
+            if not w[i]:
+                zrun[i] = min(zrun[i + 1] + 1, 0xFFFF)
     for i in range(n - 1, -1, -1):
         c, s = cost[i + 1] + 17, 1
         m = best_len[i]
@@ -79,11 +88,18 @@ def compress(data):
             for l in {m, *range(max(32, m - 40), m)}:
                 if cost[i + l] + 33 < c:
                     c, s = cost[i + l] + 33, l
+        z = zrun[i]
+        for l in {*range(1, min(z, 31) + 1), z} if z else ():
+            bits = 17 if l <= 31 else 33
+            if cost[i + l] + bits < c:
+                c, s, use_zero[i] = cost[i + l] + bits, l, 1
         cost[i], step[i] = c, s
     tokens, i = [], 0
     while i < n:
         l = step[i]
-        if l == 1:
+        if use_zero[i]:
+            tokens.append((1, (l << 11,) if l <= 31 else (0, l)))
+        elif l == 1:
             tokens.append((0, (w[i],)))
         elif l <= 31:
             tokens.append((1, (l << 11 | best_off[i],)))

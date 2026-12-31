@@ -34,3 +34,27 @@ python -B /inject/make_line.py "YOUR PHRASE" -o /w/pack_opening/a9ea33f8.png
 python -B /inject/make_line.py --story "LINE 1" "LINE 2" "LINE 3" "LINE 4" "LINE 5" \
   -o /w/pack_opening/612a0a62.png
 ```
+
+## Story dialogues (`dialogs.py`)
+
+Dialogue boxes are 384x112 pictures (the balloon shows the first 352 columns).
+
+```sh
+# all dialogues of a disc as PNGs (NAMES: udcsdm folder from pj_extract, Japanese disc)
+python dialogs.py export /w/gdi /x/udcsdm /w/dialogs
+
+# FOLDER: <offset>_<n>.png and/or <offset>_<n>.txt; {word} comes out blue
+python dialogs.py inject /w/gdi /w/out /w/my_dialogs
+```
+
+## Building on top of another translation
+
+Apply its patch first, then inject over that disc, passing the untouched
+Japanese one with `--original` (textures are located there, and it gives each
+block its full space):
+
+```sh
+python dialogs.py inject /w/translated /w/step1 /w/my_dialogs --original /w/japanese
+python pj_inject.py /w/step1 /w/final /w/pack --original /w/japanese
+xdelta3 -e -s /w/japanese/track03.bin /w/final/track03.bin our-patch.xdelta
+```

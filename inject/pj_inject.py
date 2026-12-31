@@ -67,6 +67,8 @@ def main():
     ap.add_argument('output', help='folder for the patched copy')
     ap.add_argument('pack', nargs='+', help='folder(s) with <hash>.png files')
     ap.add_argument('--preview', help='also save original/new PNG pairs here')
+    ap.add_argument('--original', help='untouched Japanese GDI, when gdi is already translated: '
+                                       'textures are found there and written over gdi')
     args = ap.parse_args()
 
     if os.path.realpath(args.gdi) == os.path.realpath(args.output):
@@ -80,9 +82,12 @@ def main():
     wanted = load_pack(args.pack)
     track = Track(os.path.join(args.output, 'track03.bin'), write=True)
     found, failed, encoded = set(), [], {}
+    source = Track(os.path.join(args.original, 'track03.bin')) if args.original else None
     for arc in ARCHIVES:
         lba = track.files[arc][0]
-        for i, off, length, slot, raw in list(entries(track, arc)):
+        clean = {i: raw for i, *_, raw in entries(source, arc)} if source else {}
+        for i, off, length, slot, base_raw in list(entries(track, arc)):
+            raw = clean.get(i, base_raw)          # the data pack hashes refer to
             plain = lz.decompress(raw)
             packed = plain is not None and len(plain) > len(raw)
             if not packed:
@@ -90,7 +95,18 @@ def main():
             hits = list(locate(plain, wanted))
             if not hits:
                 continue
-            new = bytearray(plain)
+            zeros = False
+            if source:
+                base = base_raw
+                if packed:
+                    base = lz.decompress(base_raw, zeros=True)
+                    zeros = lz.decompress(base_raw) != base
+                if base is None or len(base) != len(plain):
+                    failed.append(f'{arc}#{i}: base entry does not match the original')
+                    continue
+            else:
+                base = plain
+            new = bytearray(base)
             for h, pos, size, side, vq, fmt in hits:
                 key = (h, size, fmt)
                 if key not in encoded:
@@ -106,9 +122,9 @@ def main():
                             img.transpose(Image.FLIP_TOP_BOTTOM).save(f'{args.preview}/{h:08x}_{tag}.png')
                 new[pos:pos + size] = encoded[key]
                 print(f'{h:08x}  {arc}#{i:<3} +0x{pos:05x}  {side}x{side} {fmt}{" vq" if vq else ""}')
-            blob = lz.compress(bytes(new)) if packed else bytes(new)
+            blob = lz.compress(bytes(new), zeros) if packed else bytes(new)
             if packed:
-                assert lz.decompress(blob) == bytes(new)
+                assert lz.decompress(blob, zeros=zeros) == bytes(new)
             if len(blob) > slot:
                 failed.append(f'{arc}#{i}: needs 0x{len(blob):x}, has 0x{slot:x}')
                 continue
