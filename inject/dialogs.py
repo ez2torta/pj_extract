@@ -2,8 +2,8 @@
 """Story-mode dialogue boxes (UDCSDM.AFS): export to PNG, edit, put back.
 
   dialogs.py export GDI NAMES OUT
-      NAMES is the udcsdm folder written by pj_extract (from the Japanese disc):
-      its file names say where the dialogue textures are.
+      NAMES is the udcsdm folder written by pj_extract (from the Japanese disc),
+      or - to use the built-in list.
   dialogs.py inject BASE_GDI OUT_GDI FOLDER [--original JP_GDI] [--preview DIR]
       FOLDER holds <offset>_<n>.png (384x112, as exported) and/or
       <offset>_<n>.txt (plain text, {word} is drawn in blue). A .txt wins.
@@ -14,6 +14,7 @@ hold the remaining 128.
 """
 import argparse
 import glob
+import json
 import os
 import re
 import shutil
@@ -35,7 +36,8 @@ PALETTE = np.array([
 BYTES = 256 * 256 // 2
 WIDTH, HEIGHT = 384, 112
 VISIBLE = 352                          # the balloon cuts off beyond this
-FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
+HERE = os.path.dirname(os.path.abspath(__file__))
+FONT = os.path.join(HERE, 'fonts', 'DejaVuSans.ttf')
 BLUE, BLACK, WHITE = (0, 0, 173), (0, 0, 0), (247, 247, 247)
 
 
@@ -74,26 +76,35 @@ def flatten(box):
 def render(text, size=16):
     """Draw plain text; {word} comes out blue. Wraps to at most four lines."""
     font = ImageFont.truetype(FONT, size)
-    words, blue = [], False
+    words, blue = [], False                  # a word is a list of (piece, is_blue)
     for paragraph in text.strip().split('\n'):
         for raw in paragraph.split():
-            blue = blue or raw.startswith('{')
-            words.append((raw.replace('{', '').replace('}', ''), blue))
-            blue = blue and '}' not in raw
+            pieces = []
+            for part in re.split(r'([{}])', raw):
+                if part in ('{', '}'):
+                    blue = part == '{'
+                elif part:
+                    pieces.append((part, blue))
+            if pieces:
+                words.append(pieces)
         words.append(None)
+
+    def plain(line):
+        return ' '.join(''.join(piece for piece, _ in word) for word in line)
+
     lines, line = [], []
     for word in words:
         if word is None:
             lines.append(line)
             line = []
-        elif line and font.getlength(' '.join(w for w, _ in line + [word])) > VISIBLE - 4:
+        elif line and font.getlength(plain(line + [word])) > VISIBLE - 4:
             lines.append(line)
             line = [word]
         else:
             line.append(word)
     while lines and not lines[-1]:
         lines.pop()
-    if len(lines) > 4 or any(font.getlength(' '.join(w for w, _ in l)) > VISIBLE - 4 for l in lines):
+    if len(lines) > 4 or any(font.getlength(plain(l)) > VISIBLE - 4 for l in lines):
         if size <= 12:
             raise ValueError('text does not fit in four lines: %r' % text)
         return render(text, size - 1)
@@ -101,10 +112,12 @@ def render(text, size=16):
     draw = ImageDraw.Draw(box)
     for n, line in enumerate(lines):
         x = 2
-        for word, is_blue in line:
-            draw.text((x, 6 + 22 * n), word, font=font, stroke_width=1,
-                      fill=BLUE if is_blue else BLACK, stroke_fill=WHITE)
-            x += font.getlength(word + ' ')
+        for word in line:
+            for piece, is_blue in word:
+                draw.text((x, 6 + 22 * n), piece, font=font, stroke_width=1,
+                          fill=BLUE if is_blue else BLACK, stroke_fill=WHITE)
+                x += font.getlength(piece)
+            x += font.getlength(' ')
     return flatten(box)
 
 
@@ -118,8 +131,45 @@ def dialogue_names(folder):
     return found
 
 
+def dialogue_index():
+    """The same, for every dialogue of the Japanese disc, without extracting it."""
+    with open(os.path.join(HERE, 'dialogue_index.json')) as f:
+        return {int(k, 16): v for k, v in json.load(f).items()}
+
+
+def original_sectors(original, off):
+    """Bytes the untouched block takes, rounded up to sectors (0 if unknown)."""
+    lba, size = original.files[corpus.STORY]
+    used = []
+    lz.decompress(original.read(lba, off, min(0x120000, size - off)), 1 << 21, used)
+    return (used[0] + 0x7FF) // 0x800 * 0x800 if used else 0
+
+
+def pack_block(raw, boxes, original, off):
+    """Put boxes into one block of the base disc.
+
+    Returns (packed or None if unchanged, bytes used before, bytes available).
+    """
+    used = []
+    plain = lz.decompress(raw, 1 << 21, used, zeros=True)
+    if plain is None or len(plain) < (max(boxes) + 1) * BYTES:
+        raise ValueError('cannot read block %08x' % off)
+    new = bytearray(plain)
+    for q, box in boxes.items():
+        new[q * BYTES:(q + 1) * BYTES] = encode(box, plain[q * BYTES:(q + 1) * BYTES])
+    room = (used[0] + 0x7FF) // 0x800 * 0x800         # same sectors as before
+    if original:                                      # the untouched block may be bigger
+        room = max(room, original_sectors(original, off))
+    if bytes(new) == plain:
+        return None, used[0], room
+    zeros = lz.decompress(raw, 1 << 21) != plain      # base disc was retranslated
+    packed = lz.compress(bytes(new), zeros)
+    assert lz.decompress(packed, 1 << 22, zeros=True) == bytes(new)
+    return packed, used[0], room
+
+
 def export(args):
-    names = dialogue_names(args.names)
+    names = dialogue_names(args.names) if args.names != '-' else dialogue_index()
     track = Track(os.path.join(args.gdi, 'track03.bin'))
     lba, size = track.files[corpus.STORY]
     view = memoryview(track.read(lba, 0, size))
@@ -158,37 +208,25 @@ def inject(args):
     done = failed = 0
     for off, boxes in sorted(edits.items()):
         raw = track.read(lba, off, min(0x120000, size - off))
-        used = []
-        plain = lz.decompress(raw, 1 << 21, used, zeros=True)
-        if plain is None or len(plain) < (max(boxes) + 1) * BYTES:
-            print('%08x: cannot read this block' % off)
+        try:
+            packed, before, room = pack_block(raw, boxes, original, off)
+        except ValueError as e:
+            print(e)
             failed += len(boxes)
             continue
-        new = bytearray(plain)
-        for q, box in boxes.items():
-            new[q * BYTES:(q + 1) * BYTES] = encode(box, plain[q * BYTES:(q + 1) * BYTES])
-            if args.preview:
-                os.makedirs(args.preview, exist_ok=True)
-                decode(bytes(new[q * BYTES:(q + 1) * BYTES])).save(
-                    os.path.join(args.preview, '%08x_%d.png' % (off, q)))
-        if bytes(new) == plain:
+        if packed is None:
             continue
-        zeros = lz.decompress(raw, 1 << 21) != plain  # base disc was retranslated
-        packed = lz.compress(bytes(new), zeros)
-        assert lz.decompress(packed, 1 << 22, zeros=True) == bytes(new)
-        longest = used[0]
-        if original:                                  # the untouched block may be bigger
-            olba, osize = original.files[corpus.STORY]
-            first = []
-            lz.decompress(original.read(olba, off, min(0x120000, osize - off)), 1 << 21, first)
-            longest = max(longest, first[0] if first else 0)
-        room = (longest + 0x7FF) // 0x800 * 0x800     # never past the original sectors
         if len(packed) > room:
             print('%08x: TOO BIG (%d > %d bytes), not written' % (off, len(packed), room))
             failed += len(boxes)
             continue
-        track.write(lba, off, packed + bytes(max(0, used[0] - len(packed))))
-        print('%08x: %d dialogue(s), %d -> %d of %d bytes' % (off, len(boxes), used[0], len(packed), room))
+        track.write(lba, off, packed + bytes(max(0, before - len(packed))))
+        if args.preview:
+            os.makedirs(args.preview, exist_ok=True)
+            plain = lz.decompress(packed, 1 << 22, zeros=True)
+            for q in boxes:
+                decode(plain[q * BYTES:(q + 1) * BYTES]).save(os.path.join(args.preview, '%08x_%d.png' % (off, q)))
+        print('%08x: %d dialogue(s), %d -> %d of %d bytes' % (off, len(boxes), before, len(packed), room))
         done += len(boxes)
     print('written', done, '/ failed', failed)
 

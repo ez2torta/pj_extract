@@ -67,3 +67,21 @@ python -m http.server -d /w/visor   # http://localhost:8000
 ```
 
 Turn characters around, switch colours, drop a PNG on a texture to try it on.
+
+## Dialogue editor (`editor.py`), no Docker needed
+
+Needs Python 3.9 or newer. The launcher installs numpy, pillow and xxhash into
+a local `.venv` the first time.
+
+```sh
+./run.sh /path/to/translated-gdi --original /path/to/japanese-gdi            # Linux, macOS
+run.bat C:\games\translated-gdi --original C:\games\japanese-gdi             # Windows
+```
+
+It opens http://localhost:8770. Edits are saved in `mis_dialogos/`, and "Armar
+disco" writes the patched GDI to `disco_con_dialogos/` (about 1.2 GB). Add
+`--viewer FOLDER` to serve the 3D model viewer too.
+
+Only the viewer's data needs pj_extract's output; `pj_extract.exe` is a Windows
+program, so on Linux and macOS run it with Wine, or copy an already built viewer
+folder from another machine.

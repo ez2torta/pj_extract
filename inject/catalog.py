@@ -163,7 +163,8 @@ def main():
             with open(cache, 'rb') as f:
                 results = pickle.load(f)
         else:
-            with multiprocessing.Pool(6) as pool:
+            # the initializer hands JOB over where workers are not forked (Windows, macOS)
+            with multiprocessing.Pool(max(1, (os.cpu_count() or 2) - 1), JOB.update, (dict(JOB),)) as pool:
                 results = pool.map(work, files, chunksize=1)
             os.makedirs(args.output, exist_ok=True)
             with open(cache, 'wb') as f:

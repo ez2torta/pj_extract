@@ -5,10 +5,11 @@ The game shows the three 256x64 rows of that texture side by side, so it is
 really a single 768x64 strip.
 """
 import argparse
+import os
 
 from PIL import Image, ImageDraw, ImageFont
 
-FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf'
+FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fonts', 'DejaVuSerif-Bold.ttf')
 SCALE = 4                                   # supersampling
 
 
