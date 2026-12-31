@@ -30,9 +30,37 @@ def render(text, font_path=FONT):
     return out.point([round(v / 85) * 85 for v in range(256)] * 4)
 
 
+# Screen width in pixels of the five lines of the story text
+STORY_WIDTHS = [120, 552, 456, 432, 552]
+
+
+def render_story(lines, font_path=FONT):
+    """Texture at ODEMO#1 +0x20000: nine 240x24 pieces that form five lines."""
+    font = ImageFont.truetype(font_path, 19 * SCALE)
+    stroke = 2 * SCALE
+    strip = Image.new('RGBA', (240 * 9, 24))
+    start = 0
+    for text, width in zip(lines, STORY_WIDTHS):
+        left, _, right, _ = font.getbbox(text, stroke_width=stroke)
+        ascent, descent = font.getmetrics()
+        ink = Image.new('RGBA', (right - left, ascent + descent + 2 * stroke))
+        ImageDraw.Draw(ink).text((-left, stroke), text, font=font, fill='white',
+                                 stroke_width=stroke, stroke_fill=(40, 30, 30, 255))
+        ink = ink.resize((min(width, ink.width // SCALE), 24), Image.LANCZOS)
+        strip.paste(ink, (start + (width - ink.width) // 2, 0))
+        start += width
+    out = Image.new('RGBA', (256, 256))
+    for k in range(9):
+        out.paste(strip.crop((k * 240, 0, k * 240 + 240, 24)), (0, k * 24))
+    return out.point([round(v / 85) * 85 for v in range(256)] * 4)
+
+
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('text')
-    ap.add_argument('-o', '--output', default='a9ea33f8.png')
+    ap.add_argument('text', nargs='+', help='one phrase, or five lines with --story')
+    ap.add_argument('--story', action='store_true', help='the five-line text before the caption')
+    ap.add_argument('-o', '--output', required=True)
     args = ap.parse_args()
-    render(args.text).save(args.output)
+    if len(args.text) != (5 if args.story else 1):
+        ap.error('give one phrase, or exactly five lines with --story')
+    (render_story(args.text) if args.story else render(args.text[0])).save(args.output)

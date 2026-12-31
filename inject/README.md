@@ -31,4 +31,6 @@ out that way; put the result in an extra pack folder:
 
 ```sh
 python -B /inject/make_line.py "YOUR PHRASE" -o /w/pack_opening/a9ea33f8.png
+python -B /inject/make_line.py --story "LINE 1" "LINE 2" "LINE 3" "LINE 4" "LINE 5" \
+  -o /w/pack_opening/612a0a62.png
 ```
