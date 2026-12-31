@@ -67,8 +67,8 @@ One local web app for everything, reading straight from the GDI: 3D models with
 live texture replacement, menu textures, story dialogues, opening phrases, and
 export to a GDI or an `.xdelta` patch. No Docker, no extractor.
 
-- **Executables** (Windows, macOS, Linux): see the `build` workflow artifacts.
-  Unsigned, so Windows and macOS warn the first time.
+- **Executables** (Windows, Linux): see the `build` workflow artifacts.
+  Unsigned, so Windows warns the first time.
 - **From source** (Python 3.9+): `./run.sh` or `run.bat`; the folders are asked
   for in the page, or pass them:
 
