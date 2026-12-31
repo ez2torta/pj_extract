@@ -59,29 +59,23 @@ python pj_inject.py /w/step1 /w/final /w/pack --original /w/japanese
 xdelta3 -e -s /w/japanese/track03.bin /w/final/track03.bin our-patch.xdelta
 ```
 
-## Web model viewer (`viewer/`)
+
+
+## Justice Studio (`studio.py`)
+
+One local web app for everything, reading straight from the GDI: 3D models with
+live texture replacement, menu textures, story dialogues, opening phrases, and
+export to a GDI or an `.xdelta` patch. No Docker, no extractor.
+
+- **Executables** (Windows, macOS, Linux): see the `build` workflow artifacts.
+  Unsigned, so Windows and macOS warn the first time.
+- **From source** (Python 3.9+): `./run.sh` or `run.bat`; the folders are asked
+  for in the page, or pass them:
 
 ```sh
-python viewer/build.py /x/model /w/visor --catalog /w/catalog/texturas/model --pack /w/pack
-python -m http.server -d /w/visor   # http://localhost:8000
+./run.sh /path/to/base-gdi --original /path/to/japanese-gdi --project ~/my-mod
 ```
 
-Turn characters around, switch colours, drop a PNG on a texture to try it on.
-
-## Dialogue editor (`editor.py`), no Docker needed
-
-Needs Python 3.9 or newer. The launcher installs numpy, pillow and xxhash into
-a local `.venv` the first time.
-
-```sh
-./run.sh /path/to/translated-gdi --original /path/to/japanese-gdi            # Linux, macOS
-run.bat C:\games\translated-gdi --original C:\games\japanese-gdi             # Windows
-```
-
-It opens http://localhost:8770. Edits are saved in `mis_dialogos/`, and "Armar
-disco" writes the patched GDI to `disco_con_dialogos/` (about 1.2 GB). Add
-`--viewer FOLDER` to serve the 3D model viewer too.
-
-Only the viewer's data needs pj_extract's output; `pj_extract.exe` is a Windows
-program, so on Linux and macOS run it with Wine, or copy an already built viewer
-folder from another machine.
+Your changes live in the project folder (`texturas/**/<hash>.png`,
+`dialogos/`). Edit a PNG in your paint program and the page reloads it. No game
+data is included or should be shared.

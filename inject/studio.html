@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Justice Studio</title>
+<style>
+ *{box-sizing:border-box} body{margin:0;display:flex;flex-direction:column;height:100vh;background:#1c1d24;color:#e8e8ee;font:13px system-ui,sans-serif}
+ nav{display:flex;gap:4px;padding:6px 10px;background:#15161c;flex-wrap:wrap;align-items:center}
+ nav b{margin-right:14px} button,select,input,textarea{background:#353848;color:inherit;border:1px solid #484c60;border-radius:5px;padding:6px;font:inherit}
+ button{cursor:pointer} button:disabled{opacity:.5} nav button.on{background:#5560a0} a{color:#9fc4ff}
+ section{flex:1;min-height:0;display:none} section.on{display:flex}
+ aside{width:340px;flex:none;overflow:auto;padding:10px;background:#262833;display:flex;flex-direction:column;gap:6px}
+ aside>*{flex:none} h2{font-size:12px;margin:10px 0 2px;text-transform:uppercase;color:#9da3bd}
+ .pane{flex:1;overflow:auto;padding:14px;min-width:0} main{flex:1;position:relative;min-width:0}
+ canvas#c{width:100%;height:100%;display:block;touch-action:none}
+ .hint{color:#9da3bd} #msg{position:absolute;left:10px;bottom:8px;pointer-events:none}
+ .tex{display:flex;gap:8px;padding:6px;border:1px dashed transparent;border-radius:6px}
+ .tex.over{border-color:#7fb2ff;background:#303548} .tex.changed{background:#2d3b2f}
+ .tex img{width:96px;height:96px;object-fit:contain;background:repeating-conic-gradient(#555 0 25%,#444 0 50%) 0 0/12px 12px;cursor:pointer}
+ .tex code{color:#9da3bd} .tex button{padding:2px 6px;margin:2px 2px 0 0}
+ #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px}
+ #grid .tex{background:#262833} #grid .tex.changed{background:#2d3b2f}
+ #parts label{display:inline-block;width:52px}
+ article{display:flex;flex-wrap:wrap;gap:10px;padding:10px;margin-bottom:10px;background:#262833;border-radius:8px}
+ article.changed{background:#27352c} article h3{width:100%;margin:0;font-size:12px;color:#9da3bd;font-weight:500}
+ figure{margin:0} figcaption{color:#9da3bd;margin-bottom:3px}
+ .balloon{background:#ded2b4;border-radius:14px;padding:8px 12px;width:376px;height:128px}
+ .balloon div{width:352px;height:112px;overflow:hidden} .balloon img{display:block}
+ textarea{width:376px;height:128px;resize:vertical} .bad{color:#ff9d9d}
+ #list{overflow:auto;flex:1 1 0;min-height:80px} #list div{padding:4px 6px;border-radius:4px;cursor:pointer;display:flex;justify-content:space-between}
+ #list div.on{background:#454a63} #list b{color:#8fdc9a}
+ pre{white-space:pre-wrap;background:#262833;border-radius:6px;padding:8px}
+ .form{max-width:640px;display:flex;flex-direction:column;gap:8px;margin:auto} .row{display:flex;gap:6px} .row input{flex:1}
+ #browser{background:#262833;border-radius:6px;padding:8px;max-height:260px;overflow:auto} #browser div{cursor:pointer;padding:2px 4px}
+ @media(max-width:700px){section.on{flex-direction:column}aside{width:100%;height:40vh}}
+</style></head><body>
+<nav><b>Justice Studio</b>
+ <button data-tab="models">Modelos</button><button data-tab="textures">Texturas</button><button data-tab="story">Diálogos</button>
+ <button data-tab="opening">Opening</button><button data-tab="export">Exportar</button><button data-tab="setup">Discos</button>
+ <span class="hint" id="where"></span></nav>
+
+<section id="setup"><div class="pane"><div class="form">
+ <h2>Abrir el juego</h2>
+ <p class="hint">Carpeta del GDI (la que tiene track03.bin). Si es un disco ya traducido, indica además el japonés original.</p>
+ <label>Disco base</label><div class="row"><input id="base"><button data-pick="base">Buscar…</button></div>
+ <label>Japonés original (opcional)</label><div class="row"><input id="original"><button data-pick="original">Buscar…</button></div>
+ <label>Carpeta de tu proyecto (tus cambios)</label><div class="row"><input id="project" placeholder="~/JusticeStudio"><button data-pick="project">Buscar…</button></div>
+ <div id="browser" hidden></div>
+ <button id="openbtn">Abrir</button><div id="openmsg" class="bad"></div>
+</div></div></section>
+
+<section id="models">
+ <aside><select id="chars"></select><select id="colour"></select>
+  <label><input type="checkbox" id="mine" checked> Ver mis cambios</label>
+  <label><input type="checkbox" id="japan"> Ver el original japonés</label>
+  <div class="row"><button id="shot">Captura</button><a id="obj"><button>Exportar OBJ (Blender)</button></a></div>
+  <h2>Texturas</h2><p class="hint">Suelta un PNG sobre una textura. Si editas el archivo en tu carpeta de proyecto, se actualiza solo.</p>
+  <div id="texlist"></div><h2>Piezas</h2><div id="parts"></div></aside>
+ <main><canvas id="c"></canvas><div id="msg" class="hint">Arrastra para girar · rueda para acercar · botón derecho para mover</div></main>
+</section>
+
+<section id="textures"><div class="pane">
+ <div class="row" style="margin-bottom:10px"><select id="group">
+  <option value="WMENU">Menús y selección</option><option value="WGAME">Combate y escenarios</option><option value="ODEMO">Opening</option>
+  <option value="SDEMO">Escenas de historia</option><option value="VSDEMO">Versus</option><option value="MGDATA">Minijuegos</option>
+  <option value="MGEDMDL">Edición</option><option value="UGMEDMDL">Edición (2)</option></select><span class="hint" id="gstatus"></span></div>
+ <div id="grid"></div></div></section>
+
+<section id="story">
+ <aside><input id="filter" placeholder="Buscar bloque…"><label><input type="checkbox" id="only"> Solo con cambios</label><div id="list"></div></aside>
+ <div class="pane" id="scene">
+  <div class="row"><button id="prev">‹ Anterior</button><button id="next">Siguiente ›</button><b id="title"></b><button id="check">¿Cabe en el disco?</button><span id="status"></span></div>
+  <p class="hint">Escribe el texto nuevo: se guarda solo. <code>{Nombre}</code> sale en azul. Borra todo para volver al original.</p>
+  <div id="boxes"></div></div>
+</section>
+
+<section id="opening"><div class="pane"><div class="form">
+ <h2>Relato del opening</h2><p class="hint">Cinco renglones, en orden. Se dibujan para la disposición del disco japonés.</p>
+ <input class="story"><input class="story"><input class="story"><input class="story"><input class="story">
+ <h2>Frase final</h2><input id="final">
+ <button id="phrases">Guardar frases</button><div id="opmsg"></div>
+ <div class="row"><img id="opline" style="max-width:100%;background:#444"></div>
+</div></div></section>
+
+<section id="export"><div class="pane"><div class="form">
+ <h2>Exportar</h2>
+ <label><input type="radio" name="kind" value="gdi" checked> GDI listo para jugar</label>
+ <label><input type="radio" name="kind" value="xdelta"> Parche .xdelta (para compartir)</label>
+ <label>Dónde guardarlo</label><input id="target">
+ <button id="go">Exportar</button><pre id="log" hidden></pre>
+ <p class="hint">No compartas discos ni texturas originales del juego. Si el disco base es una traducción de otra persona, pídele permiso antes de publicar el parche.</p>
+</div></div></section>
+
+<input id="one" type="file" accept="image/png" hidden>
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+const get=async u=>{const r=await fetch(u),j=await r.json();if(!r.ok)throw Error(j.message);return j};
+const post=(u,data,type='application/json')=>fetch(u,{method:'POST',headers:{'Content-Type':type},body:type=='application/json'?JSON.stringify(data):data});
+let state={}, mods={}, tab;
+
+function show(t){tab=t;$$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab==t));
+ $$('section').forEach(s=>s.classList.toggle('on',s.id==t));history.replaceState(0,'','#'+t);
+ if(!state.open&&t!='setup')return show('setup');
+ if(t=='models')model?draw():loadModel();if(t=='textures')loadGroup();if(t=='story'&&!scenes.length)loadScenes()}
+$$('nav button').forEach(b=>b.onclick=()=>show(b.dataset.tab));
+
+/* ---- mods ---- */
+async function sendTexture(hash,file,group){const r=await post(`api/mod/${hash}?group=${encodeURIComponent(group)}`,await file.arrayBuffer(),'image/png');
+ if(!r.ok)alert((await r.json()).message);await refresh()}
+function pickFile(done){$('#one').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)done(f)};$('#one').click()}
+async function refresh(){if(!state.open)return;let next;try{next=await get('api/mods')}catch{return}
+ if(JSON.stringify(next)!=JSON.stringify(mods)){mods=next;if(model)loadTextures();if(tab=='textures')cards()}}
+setInterval(refresh,2000);
+const modded=hash=>$('#mine').checked&&!$('#japan').checked&&hash in mods;
+function download(src,name){el('a',{href:src,download:name}).click()}
+function card(title,src,hash,group,extra=[]){
+ const row=el('div',{className:'tex'+(hash in mods?' changed':'')});
+ const img=el('img',{src,loading:'lazy',title:'Cambiar esta textura',onclick:()=>pickFile(f=>sendTexture(hash,f,group))});
+ const btn=(t,f)=>el('button',{textContent:t,onclick:f});
+ const info=el('div',{},el('b',{textContent:title}),el('br'),el('code',{textContent:hash+'.png'}),el('br'),
+  btn('Cambiar',()=>pickFile(f=>sendTexture(hash,f,group))),btn('Descargar',()=>download(src,hash+'.png')),...extra.map(x=>btn(...x)));
+ if(hash in mods)info.append(btn('Quitar',async()=>{await post('api/remove',{hash});await refresh()}));
+ row.append(img,info);
+ row.ondragover=e=>{e.preventDefault();row.classList.add('over')};row.ondragleave=()=>row.classList.remove('over');
+ row.ondrop=e=>{e.preventDefault();row.classList.remove('over');const f=e.dataTransfer.files[0];if(f)sendTexture(hash,f,group)};
+ return row}
+addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>e.preventDefault());
+
+/* ---- 3D viewer ---- */
+const gl=$('#c').getContext('webgl',{preserveDrawingBuffer:true});
+function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);return s}
+let loc;
+if(gl){const prog=gl.createProgram();
+ gl.attachShader(prog,shader(gl.VERTEX_SHADER,`attribute vec3 p,n;attribute vec2 uv;uniform mat4 m;uniform mat3 r;varying vec2 t;varying float l;
+ void main(){gl_Position=m*vec4(p,1.);t=vec2(uv.x,1.-uv.y);l=.72+.34*abs(dot(normalize(r*n),normalize(vec3(.3,.5,1.))));}`));
+ gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,`precision mediump float;uniform sampler2D s;varying vec2 t;varying float l;
+ void main(){vec4 c=texture2D(s,t);if(c.a<.5)discard;gl_FragColor=vec4(c.rgb*min(l,1.),1.);}`));
+ gl.linkProgram(prog);gl.useProgram(prog);
+ loc={p:gl.getAttribLocation(prog,'p'),n:gl.getAttribLocation(prog,'n'),uv:gl.getAttribLocation(prog,'uv'),m:gl.getUniformLocation(prog,'m'),r:gl.getUniformLocation(prog,'r')};
+ for(const a of ['p','n','uv'])gl.enableVertexAttribArray(loc[a]);gl.enable(gl.DEPTH_TEST)}
+let model, char=5, colour=2, textures=[], hidden=new Set(), view={yaw:0,pitch:0,zoom:1,x:0,y:0}, box, turn=0;
+const image=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src});
+function upload(img){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);const pow2=n=>(n&(n-1))==0,w=pow2(img.width)&&pow2(img.height)?gl.REPEAT:gl.CLAMP_TO_EDGE;
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,w);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,w);return t}
+const source=(n)=>{const item=model.colours[colour][n];
+ return modded(item.hash)?`mod/${item.hash}.png?t=${mods[item.hash]}`:`tex/char/${$('#japan').checked?'original':'base'}/${char}/${colour}/${n}.png`};
+async function loadTextures(){const mine=++turn;
+ const next=await Promise.all(model.colours[colour].map(async(_,n)=>{const img=await image(source(n));return{img,t:upload(img)}}));
+ if(mine!=turn)return;textures=next;list();draw()}
+const group=()=>state.characters[char]+'/color'+(colour-1);
+function uvTemplate(n){const img=textures[n].img,size=Math.max(512,img.width),c=el('canvas',{width:size,height:size}),g=c.getContext('2d');
+ g.drawImage(img,0,0,size,size);g.strokeStyle='#00ffcc';g.lineWidth=1;const wrap=v=>v<0||v>1?v-Math.floor(v):v;
+ for(const part of model.parts)for(const gr of part.groups){if(gr.tex!=n)continue;
+  for(let i=0;i<gr.v.length;i+=24){const pts=[0,8,16].map(k=>[gr.v[i+k+6],gr.v[i+k+7]]);
+   const base=[0,1].map(a=>Math.floor(Math.min(...pts.map(p=>p[a]))+1e-4));
+   g.beginPath();pts.forEach((p,j)=>g[j?'lineTo':'moveTo']((p[0]-base[0])*size,(1-(p[1]-base[1]))*size));g.closePath();g.stroke()}}
+ download(c.toDataURL(),`uv_${state.characters[char]}_${n}.png`)}
+function list(){$('#texlist').replaceChildren(...model.colours[colour].map((item,n)=>card(`TexID ${n} · ${item.side}px`,source(n),item.hash,group(),[
+ ['Plantilla UV',()=>uvTemplate(n)],
+ ['A todos los colores',async()=>{const blob=await (await fetch(source(n))).blob();
+   for(const [c,items] of Object.entries(model.colours))await post(`api/mod/${items[n].hash}?group=${encodeURIComponent(state.characters[char]+'/color'+(c-1))}`,await blob.arrayBuffer(),'image/png');
+   await refresh()}]])))}
+async function loadModel(){if(!gl){$('#msg').textContent='Este navegador no tiene WebGL.';return}
+ const wanted=char=+$('#chars').value;const data=await get('api/model/'+char);if(wanted!=char)return;model=data;hidden=new Set();
+ let lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];
+ for(const part of model.parts)for(const g of part.groups){g.buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,g.buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(g.v),gl.STATIC_DRAW);
+  for(let i=0;i<g.v.length;i+=8)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],g.v[i+k]);hi[k]=Math.max(hi[k],g.v[i+k])}}
+ box={mid:lo.map((v,k)=>(v+hi[k])/2),size:Math.max(...hi.map((v,k)=>v-lo[k]))};
+ $('#parts').replaceChildren(...model.parts.map(p=>{const c=el('input',{type:'checkbox',checked:true});
+  c.onchange=()=>{c.checked?hidden.delete(p.bone):hidden.add(p.bone);draw()};return el('label',{},c,' '+p.bone)}));
+ $('#obj').href=`api/obj/${char}/${colour}.zip`;await loadTextures()}
+function draw(){const c=gl.canvas,w=c.clientWidth*devicePixelRatio|0,h=c.clientHeight*devicePixelRatio|0;if(!w)return;
+ if(c.width!=w||c.height!=h){c.width=w;c.height=h}
+ gl.viewport(0,0,w,h);gl.clearColor(.33,.34,.4,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);if(!box)return;
+ const cy=Math.cos(view.yaw),sy=Math.sin(view.yaw),cp=Math.cos(view.pitch),sp=Math.sin(view.pitch);
+ const R=[[cy,0,sy],[sp*sy,cp,-sp*cy],[-cp*sy,sp,cp*cy]];
+ const s=1.8*view.zoom/box.size,sx=s*Math.min(1,h/w),sv=s*Math.min(1,w/h),t=R.map(row=>-row.reduce((a,v,k)=>a+v*box.mid[k],0));
+ gl.uniformMatrix4fv(loc.m,false,new Float32Array([R[0][0]*sx,R[1][0]*sv,-R[2][0]*s*.5,0,R[0][1]*sx,R[1][1]*sv,-R[2][1]*s*.5,0,
+  R[0][2]*sx,R[1][2]*sv,-R[2][2]*s*.5,0,t[0]*sx+view.x,t[1]*sv+view.y,-t[2]*s*.5,1]));
+ gl.uniformMatrix3fv(loc.r,false,new Float32Array([0,1,2].flatMap(k=>R.map(row=>row[k]))));
+ for(const part of model.parts){if(hidden.has(part.bone))continue;for(const g of part.groups){if(!textures[g.tex])continue;
+  gl.bindTexture(gl.TEXTURE_2D,textures[g.tex].t);gl.bindBuffer(gl.ARRAY_BUFFER,g.buf);
+  gl.vertexAttribPointer(loc.p,3,gl.FLOAT,false,32,0);gl.vertexAttribPointer(loc.n,3,gl.FLOAT,false,32,12);gl.vertexAttribPointer(loc.uv,2,gl.FLOAT,false,32,24);
+  gl.drawArrays(gl.TRIANGLES,0,g.v.length/8)}}}
+let last;const cv=$('#c');
+cv.onpointerdown=e=>{last=e;cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{if(!last||!e.buttons)return;const dx=e.clientX-last.clientX,dy=e.clientY-last.clientY;last=e;
+ if(e.buttons==2||e.shiftKey){view.x+=dx*2/cv.clientWidth;view.y-=dy*2/cv.clientHeight}else{view.yaw+=dx*.01;view.pitch=Math.max(-1.5,Math.min(1.5,view.pitch+dy*.01))}draw()};
+cv.oncontextmenu=e=>e.preventDefault();
+cv.addEventListener('wheel',e=>{e.preventDefault();view.zoom*=Math.exp(-e.deltaY*.001);draw()},{passive:false});
+addEventListener('resize',()=>model&&draw());
+$('#chars').onchange=loadModel;
+$('#colour').onchange=e=>{colour=+e.target.value;$('#obj').href=`api/obj/${char}/${colour}.zip`;loadTextures()};
+$('#mine').onchange=$('#japan').onchange=()=>loadTextures();
+$('#shot').onclick=()=>{draw();download(cv.toDataURL(),state.characters[char]+'.png')};
+
+/* ---- menu textures ---- */
+let items=[], gturn=0;
+async function loadGroup(){const mine=++gturn;$('#gstatus').textContent='Leyendo…';$('#grid').textContent='';
+ const found=await get('api/textures/'+$('#group').value);if(mine!=gturn)return;items=found;
+ $('#gstatus').textContent=items.length+' texturas reconocidas';cards()}
+function cards(){$('#grid').replaceChildren(...items.map(t=>card(t.label,hashSrc(t),t.hash,'menus/'+$('#group').value.toLowerCase())))}
+const hashSrc=t=>t.hash in mods?`mod/${t.hash}.png?t=${mods[t.hash]}`:`tex/menu/base/${t.id}.png`;
+$('#group').onchange=loadGroup;
+
+/* ---- dialogues ---- */
+let scenes=[], info={}, current;
+const visible=()=>scenes.filter(s=>s[0].includes($('#filter').value.toLowerCase())&&(!$('#only').checked||s[2]));
+function sceneList(){$('#list').replaceChildren(...visible().map(s=>el('div',{className:s[0]==current?'on':'',onclick:()=>openScene(s[0])},
+ el('span',{textContent:s[0]}),el(s[2]?'b':'span',{textContent:s[2]?s[2]+'/'+s[1]:s[1]}))))}
+const figure=(title,src)=>el('figure',{},el('figcaption',{textContent:title}),el('div',{className:'balloon'},el('div',{},el('img',{src,loading:'lazy'}))));
+function dialogue(block,item){
+ const id=block+'_'+item.n,img=el('img'),error=el('div',{className:'bad'});
+ const art=el('article',{className:item.text||item.png?'changed':''},el('h3',{textContent:id}));
+ if(info.original)art.append(figure('Japonés',`box/original/${id}.png`));
+ art.append(figure('En el disco base',`box/base/${id}.png`));
+ const area=el('textarea',{value:item.text,placeholder:'Texto nuevo…'});
+ const preview=el('figure',{},el('figcaption',{textContent:'Nuevo'}),el('div',{className:'balloon'},el('div',{},img)));
+ art.append(area,preview,error);let timer,t=0;
+ async function render(){const mine=++t;error.textContent='';
+  if(!area.value.trim()){preview.hidden=!item.png;if(item.png)img.src=`box/png/${id}.png`;return}
+  const r=await post('api/preview',{text:area.value});if(mine!=t)return;
+  if(r.ok){preview.hidden=false;img.src=URL.createObjectURL(await r.blob())}else{preview.hidden=true;error.textContent='No cabe en cuatro líneas.'}}
+ area.oninput=()=>{clearTimeout(timer);timer=setTimeout(async()=>{
+  if(!(await post('api/save',{block,n:item.n,text:area.value})).ok){error.textContent='No se pudo guardar.';return}
+  art.className=area.value.trim()||item.png?'changed':'';
+  scenes.find(s=>s[0]==block)[2]=$$('#boxes article.changed').length;sceneList();render()},400)};
+ render();return art}
+async function openScene(block){current=block;sceneList();$('#title').textContent='Bloque '+block;$('#status').textContent='';
+ const found=await get('api/scene/'+block);if(current!=block)return;$('#boxes').replaceChildren(...found.map(i=>dialogue(block,i)));$('#scene').scrollTop=0}
+async function loadScenes(){info=await get('api/scenes');scenes=info.scenes;openScene('12dfe000')}
+const step=d=>{const v=visible();if(v.length)openScene(v[Math.max(0,Math.min(v.length-1,v.findIndex(s=>s[0]==current)+d))][0])};
+$('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1);$('#filter').oninput=sceneList;$('#only').onchange=sceneList;
+$('#check').onclick=async()=>{$('#status').textContent='Comprimiendo… (puede tardar)';$('#status').className='';
+ const r=await (await post('api/check',{block:current})).json();$('#status').textContent=r.message;$('#status').className=r.ok?'':'bad'};
+
+/* ---- opening, export, setup ---- */
+$('#phrases').onclick=async()=>{const r=await post('api/opening',{line:$('#final').value,story:$$('.story').map(i=>i.value)});
+ $('#opmsg').textContent=r.ok?'Guardadas en tu proyecto (texturas/opening).':(await r.json()).message;await refresh();
+ if(mods.a9ea33f8)$('#opline').src='mod/a9ea33f8.png?t='+mods.a9ea33f8};
+function target(){const k=$('input[name=kind]:checked').value;$('#target').value=state.paths.project+(k=='gdi'?'/export/gdi':'/export/mi-parche.xdelta');$('#target').disabled=!state.canSetup}
+$$('input[name=kind]').forEach(r=>r.onchange=target);
+async function watch(){const j=await get('api/job');$('#log').textContent=j.log.join('\n');$('#log').className=j.ok?'':'bad';$('#log').scrollTop=1e9;
+ if(j.running)setTimeout(watch,1500);else $('#go').disabled=false}
+$('#go').onclick=async()=>{$('#go').disabled=true;$('#log').hidden=false;
+ const r=await post('api/export',{kind:$('input[name=kind]:checked').value,target:$('#target').value});
+ if(!r.ok){$('#log').textContent=(await r.json()).message;$('#go').disabled=false}else watch()};
+let picking;
+async function browse(path){const d=await get('api/browse?path='+encodeURIComponent(path||''));const b=$('#browser');b.hidden=false;
+ b.replaceChildren(el('div',{},el('b',{textContent:d.path+(d.gdi?'  ✔ tiene un disco':'')})),
+  el('button',{textContent:'Usar esta carpeta',onclick:()=>{$('#'+picking).value=d.path;b.hidden=true}}),
+  el('div',{textContent:'⬆ subir',onclick:()=>browse(d.parent)}),...d.folders.map(f=>el('div',{textContent:'📁 '+f,onclick:()=>browse(d.path+'/'+f)})))}
+$$('[data-pick]').forEach(b=>b.onclick=()=>{picking=b.dataset.pick;browse($('#'+picking).value).catch(e=>$('#openmsg').textContent=e.message)});
+$('#openbtn').onclick=async()=>{$('#openmsg').textContent='Abriendo…';
+ const r=await post('api/open',{base:$('#base').value,original:$('#original').value,project:$('#project').value});
+ if(!r.ok){$('#openmsg').textContent=(await r.json()).message;return}location.hash='models';location.reload()};
+
+(async()=>{state=await get('api/state');
+ for(const k of ['base','original','project'])$('#'+k).value=state.paths[k]||'';
+ if(!state.canSetup){$$('#setup input,#setup button').forEach(e=>e.disabled=true);$('#openmsg').textContent='Las carpetas se fijan al arrancar el programa.'}
+ $('#chars').replaceChildren(...state.characters.map((n,i)=>el('option',{value:i,textContent:(i+1)+' · '+n})));$('#chars').value=char;
+ $('#colour').replaceChildren(...[2,3,4,5,6,7].map(c=>el('option',{value:c,textContent:'Color '+(c-1)})));
+ if(!state.open)return show('setup');
+ $('#where').textContent=state.paths.project;mods=await get('api/mods');target();
+ const q=new URLSearchParams(location.search);if(q.get('p'))$('#chars').value=q.get('p');if(q.get('color'))colour=+q.get('color'),$('#colour').value=colour;
+ show($('#'+location.hash.slice(1))?location.hash.slice(1):'models')})();
+</script></body></html>

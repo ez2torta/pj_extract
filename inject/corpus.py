@@ -41,3 +41,33 @@ def blocks(track, archive, offsets=()):
         plain = lz.decompress(raw)
         packed = plain is not None and len(plain) > len(raw)
         yield Block(archive, i, off, end - off, length, packed, plain if packed else raw)
+
+
+def rounded(n):
+    return (n + 31) // 32 * 32
+
+
+def pieces(raw, zeros=False):
+    """Split an AFS entry into the parts that can hold textures.
+
+    Returns [(position, stored size, data)]. Position -1 is the entry itself,
+    uncompressed. An entry is one compressed stream, or raw data that may hold
+    several streams back to back (0x20 aligned).
+    """
+    view = memoryview(raw)
+    used = []
+    plain = lz.decompress(view, 1 << 23, used, zeros=zeros)
+    if plain is not None and len(plain) > used[0] and not any(raw[used[0]:]):
+        return [(0, len(raw), plain)]
+    found = [(-1, len(raw), raw)]
+    pos = 0
+    while pos + 32 <= len(raw):
+        if any(view[pos:pos + 32]):
+            used = []
+            plain = lz.decompress(view[pos:], 1 << 21, used, zeros=zeros)
+            if plain is not None and len(plain) >= 0x800 and len(plain) > used[0]:
+                found.append((pos, used[0], plain))
+                pos += rounded(used[0])
+                continue
+        pos += 32
+    return found
