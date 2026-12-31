@@ -23,3 +23,12 @@ docker run --rm -v /path/to/work:/w -v "$PWD/inject":/inject:ro pj-inject \
 * The hash must match the disc data byte for byte. To put a PNG on a texture
   whose hash differs (e.g. the Japanese opening text, `a9ea33f8`, instead of
   the English `f7775bd7`), copy it under that name into an extra pack folder.
+
+## Captions for the Japanese opening
+The opening line is drawn from three 256x64 rows of texture `a9ea33f8`, shown
+side by side (288x24 pixels on a 640x480 screen). `make_line.py` lays a phrase
+out that way; put the result in an extra pack folder:
+
+```sh
+python -B /inject/make_line.py "YOUR PHRASE" -o /w/pack_opening/a9ea33f8.png
+```
