@@ -2,8 +2,8 @@
 import struct
 
 
-def decompress(src, limit=1 << 23):
-    w = struct.unpack('<%dH' % (len(src) // 2), src[:len(src) // 2 * 2])
+def decompress(src, limit=1 << 23, used=None, zeros=False):
+    w = memoryview(src)[:len(src) // 2 * 2].cast('H')      # no copy (little-endian host)
     out, i = [], 0
     while i < len(w) and len(out) * 2 < limit:
         flags = w[i]; i += 1
@@ -15,12 +15,21 @@ def decompress(src, limit=1 << 23):
                 out.append(t)
                 continue
             n, off = t >> 11, t & 0x7FF
-            if off == 0:                      # end marker
+            if off == 0 and not zeros:        # end marker of the original streams
+                if used is not None:
+                    used.append(i * 2 + 2)
                 return struct.pack('<%dH' % len(out), *out)
-            if n == 0:
+            if n == 0:                        # long form: length in next word
                 if i >= len(w):
                     return None
                 n = w[i]; i += 1
+                if n == 0 and off == 0:
+                    if used is not None:
+                        used.append(i * 2)
+                    return struct.pack('<%dH' % len(out), *out)
+            if off == 0:                      # zeros=True: offset 0 is a run of zeros
+                out.extend([0] * n)           # (used by retranslated discs)
+                continue
             if off > len(out):
                 return None                   # not a compressed stream
             for _ in range(n):
